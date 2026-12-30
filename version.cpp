@@ -1,6 +1,8 @@
 #include <windows.h>
+#include <cstdio>
 
 static HMODULE g_real_version = nullptr;
+static HINSTANCE g_self = nullptr;
 
 static FARPROC GetRealProc(const char* name) {
     if (!g_real_version) {
@@ -12,40 +14,74 @@ static FARPROC GetRealProc(const char* name) {
     return GetProcAddress(g_real_version, name);
 }
 
+static void LoadGC() {
+    static bool tried = false;
+    if (tried) return;
+    tried = true;
+
+    char path[MAX_PATH] = { 0 };
+    GetModuleFileNameA(g_self, path, MAX_PATH);
+    char* slash = strrchr(path, '\\');
+    if (slash) *(slash + 1) = '\0';
+
+    char dll_path[MAX_PATH];
+    snprintf(dll_path, MAX_PATH, "%scsgo_gc\\csgo_gc.dll", path);
+
+    HMODULE hGC = LoadLibraryA(dll_path);
+    DWORD err = GetLastError();
+
+    char log_path[MAX_PATH];
+    snprintf(log_path, MAX_PATH, "%sversion_log.txt", path);
+    FILE* f = fopen(log_path, "w");
+    if (f) {
+        fprintf(f, "Target: %s\nHandle: %p\nLastError: %lu\n", dll_path, hGC, err);
+        fclose(f);
+    }
+}
+
 extern "C" {
     BOOL WINAPI Proxy_GetFileVersionInfoA(LPCSTR a, DWORD b, DWORD c, LPVOID d) {
+        LoadGC();
         using Fn = BOOL(WINAPI*)(LPCSTR, DWORD, DWORD, LPVOID);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoA"))(a, b, c, d);
     }
     int WINAPI Proxy_GetFileVersionInfoByHandle(int a, LPCWSTR b, int c, int d) {
+        LoadGC();
         using Fn = int(WINAPI*)(int, LPCWSTR, int, int);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoByHandle"))(a, b, c, d);
     }
     BOOL WINAPI Proxy_GetFileVersionInfoExA(DWORD a, LPCSTR b, DWORD c, DWORD d, LPVOID e) {
+        LoadGC();
         using Fn = BOOL(WINAPI*)(DWORD, LPCSTR, DWORD, DWORD, LPVOID);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoExA"))(a, b, c, d, e);
     }
     BOOL WINAPI Proxy_GetFileVersionInfoExW(DWORD a, LPCWSTR b, DWORD c, DWORD d, LPVOID e) {
+        LoadGC();
         using Fn = BOOL(WINAPI*)(DWORD, LPCWSTR, DWORD, DWORD, LPVOID);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoExW"))(a, b, c, d, e);
     }
     DWORD WINAPI Proxy_GetFileVersionInfoSizeA(LPCSTR a, LPDWORD b) {
+        LoadGC();
         using Fn = DWORD(WINAPI*)(LPCSTR, LPDWORD);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoSizeA"))(a, b);
     }
     DWORD WINAPI Proxy_GetFileVersionInfoSizeExA(DWORD a, LPCSTR b, LPDWORD c) {
+        LoadGC();
         using Fn = DWORD(WINAPI*)(DWORD, LPCSTR, LPDWORD);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoSizeExA"))(a, b, c);
     }
     DWORD WINAPI Proxy_GetFileVersionInfoSizeExW(DWORD a, LPCWSTR b, LPDWORD c) {
+        LoadGC();
         using Fn = DWORD(WINAPI*)(DWORD, LPCWSTR, LPDWORD);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoSizeExW"))(a, b, c);
     }
     DWORD WINAPI Proxy_GetFileVersionInfoSizeW(LPCWSTR a, LPDWORD b) {
+        LoadGC();
         using Fn = DWORD(WINAPI*)(LPCWSTR, LPDWORD);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoSizeW"))(a, b);
     }
     BOOL WINAPI Proxy_GetFileVersionInfoW(LPCWSTR a, DWORD b, DWORD c, LPVOID d) {
+        LoadGC();
         using Fn = BOOL(WINAPI*)(LPCWSTR, DWORD, DWORD, LPVOID);
         return reinterpret_cast<Fn>(GetRealProc("GetFileVersionInfoW"))(a, b, c, d);
     }
@@ -103,8 +139,8 @@ extern "C" {
 
 BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID) {
     if (fdwReason == DLL_PROCESS_ATTACH) {
+        g_self = hinstDLL;
         DisableThreadLibraryCalls(hinstDLL);
-        LoadLibraryA("csgo_gc\\csgo_gc.dll");
     }
     return TRUE;
 }
